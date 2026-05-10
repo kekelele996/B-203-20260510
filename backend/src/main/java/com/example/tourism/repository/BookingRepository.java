@@ -16,6 +16,18 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @org.springframework.data.jpa.repository.Query("SELECT SUM(b.price) FROM Booking b WHERE b.status = :status")
     Double sumPriceByStatus(String status);
+
+    @org.springframework.data.jpa.repository.Query("SELECT SUM(b.price) FROM Booking b WHERE b.status = 'paid'")
+    Double sumPaidRevenue();
+
+    @org.springframework.data.jpa.repository.Query("SELECT SUM(b.price) FROM Booking b WHERE b.status = 'refunded'")
+    Double sumRefundedRevenue();
+
+    @org.springframework.data.jpa.repository.Query("SELECT SUM(b.price) FROM Booking b WHERE b.paidTime >= :startOfDay")
+    Double sumPaidRevenueAfter(java.time.LocalDateTime startOfDay);
+
+    @org.springframework.data.jpa.repository.Query("SELECT SUM(b.price) FROM Booking b WHERE b.status = 'refunded' AND b.refundTime >= :startOfDay")
+    Double sumRefundedRevenueAfter(java.time.LocalDateTime startOfDay);
     
     List<Booking> findByBookingTimeAfter(java.time.LocalDateTime time);
 }
