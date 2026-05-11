@@ -1,2 +1,4 @@
-com/example/tourism/entity/User.class
-com/example/tourism/repository/UserRepository.class
+com/example/tourism/repository/AttractionRepository.class
+com/example/tourism/repository/HotelRepository.class
+com/example/tourism/entity/Hotel.class
+com/example/tourism/entity/Attraction.class

@@ -72,6 +72,14 @@
                 >
                   取消订单
                 </el-button>
+                <el-button 
+                  v-if="booking.status === 'paid'"
+                  type="text" 
+                  class="text-orange-500 hover:text-orange-600" 
+                  @click="handleRefundRequest(booking)"
+                >
+                  申请退款
+                </el-button>
               </div>
             </div>
           </div>
@@ -86,6 +94,23 @@
         @ok="onModalOk"
         @cancel="onModalCancel"
       />
+      <el-dialog v-model="refundDialogVisible" title="申请退款" width="500px">
+        <el-form label-width="80px">
+          <el-form-item label="订单编号">
+            <span>#{{ 20240000 + (pendingRefundBooking?.id || 0) }}</span>
+          </el-form-item>
+          <el-form-item label="订单金额">
+            <span class="text-orange-500 font-bold">¥ {{ pendingRefundBooking?.price }}</span>
+          </el-form-item>
+          <el-form-item label="退款原因">
+            <el-input v-model="refundReason" type="textarea" :rows="4" placeholder="请填写退款原因" />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="refundDialogVisible = false">取消</el-button>
+          <el-button type="primary" class="bg-teal-600 border-teal-600 hover:bg-teal-700" @click="submitRefundRequest">提交申请</el-button>
+        </template>
+      </el-dialog>
     </div>
   </div>
 </template>
@@ -106,14 +131,18 @@ const modalType = ref<'success'|'error'|'warning'|'info'>('info')
 const modalShowCancel = ref(false)
 const pendingCancelId = ref<number | null>(null)
 
+const refundDialogVisible = ref(false)
+const pendingRefundBooking = ref<any>(null)
+const refundReason = ref('')
+
 const getStatusType = (s: string) => {
   const key = (s || '').toLowerCase()
-  const map: any = { paid: 'success', confirmed: 'warning', pending: 'warning', cancelled: 'danger' }
+  const map: any = { paid: 'success', confirmed: 'warning', pending: 'warning', cancelled: 'danger', refund_pending: 'warning', refunded: 'info' }
   return map[key] || 'info'
 }
 const getStatusLabelCN = (s: string) => {
   const key = (s || '').toLowerCase()
-  const map: any = { paid: '已支付', confirmed: '已确认', pending: '待支付', cancelled: '已取消' }
+  const map: any = { paid: '已支付', confirmed: '已确认', pending: '待支付', cancelled: '已取消', refund_pending: '退款审核中', refunded: '已退款' }
   return map[key] || s
 }
 
@@ -193,6 +222,42 @@ const handlePay = async (booking: any) => {
     const data = (error as any)?.response?.data
     const msg = typeof data === 'string' ? data : (data?.message || data?.error || '支付失败')
     modalTitle.value = '支付失败'
+    modalMessage.value = msg
+    modalType.value = 'error'
+    modalShowCancel.value = false
+    modalVisible.value = true
+  }
+}
+
+const handleRefundRequest = (booking: any) => {
+  pendingRefundBooking.value = booking
+  refundReason.value = ''
+  refundDialogVisible.value = true
+}
+
+const submitRefundRequest = async () => {
+  if (!pendingRefundBooking.value) return
+  if (!refundReason.value.trim()) {
+    modalTitle.value = '提示'
+    modalMessage.value = '请填写退款原因'
+    modalType.value = 'warning'
+    modalShowCancel.value = false
+    modalVisible.value = true
+    return
+  }
+  try {
+    await request.post(`/bookings/${pendingRefundBooking.value.id}/refund-request`, { reason: refundReason.value })
+    refundDialogVisible.value = false
+    modalTitle.value = '提交成功'
+    modalMessage.value = '退款申请已提交，请等待管理员审核'
+    modalType.value = 'success'
+    modalShowCancel.value = false
+    modalVisible.value = true
+    await fetchBookings()
+  } catch (error) {
+    const data = (error as any)?.response?.data
+    const msg = typeof data === 'string' ? data : (data?.message || data?.error || '提交失败')
+    modalTitle.value = '提交失败'
     modalMessage.value = msg
     modalType.value = 'error'
     modalShowCancel.value = false

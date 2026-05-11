@@ -62,4 +62,51 @@ public class BookingController {
         }
         return org.springframework.http.ResponseEntity.ok(bookingRepository.save(booking));
     }
+
+    @PostMapping("/{id}/refund-request")
+    public org.springframework.http.ResponseEntity<?> requestRefund(@PathVariable Long id, @RequestBody java.util.Map<String, String> request) {
+        Booking booking = bookingRepository.findById(id).orElse(null);
+        if (booking == null) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        if (!"paid".equalsIgnoreCase(booking.getStatus())) {
+            return org.springframework.http.ResponseEntity.badRequest().body("只有已支付的订单才能申请退款");
+        }
+        String reason = request.get("reason");
+        if (reason == null || reason.trim().isEmpty()) {
+            return org.springframework.http.ResponseEntity.badRequest().body("请填写退款原因");
+        }
+        booking.setStatus("refund_pending");
+        booking.setRefundReason(reason);
+        booking.setRefundRequestTime(LocalDateTime.now());
+        return org.springframework.http.ResponseEntity.ok(bookingRepository.save(booking));
+    }
+
+    @PostMapping("/{id}/approve-refund")
+    public org.springframework.http.ResponseEntity<?> approveRefund(@PathVariable Long id) {
+        Booking booking = bookingRepository.findById(id).orElse(null);
+        if (booking == null) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        if (!"refund_pending".equalsIgnoreCase(booking.getStatus())) {
+            return org.springframework.http.ResponseEntity.badRequest().body("该订单没有待审核的退款申请");
+        }
+        booking.setStatus("refunded");
+        booking.setRefundProcessTime(LocalDateTime.now());
+        return org.springframework.http.ResponseEntity.ok(bookingRepository.save(booking));
+    }
+
+    @PostMapping("/{id}/reject-refund")
+    public org.springframework.http.ResponseEntity<?> rejectRefund(@PathVariable Long id, @RequestBody java.util.Map<String, String> request) {
+        Booking booking = bookingRepository.findById(id).orElse(null);
+        if (booking == null) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        if (!"refund_pending".equalsIgnoreCase(booking.getStatus())) {
+            return org.springframework.http.ResponseEntity.badRequest().body("该订单没有待审核的退款申请");
+        }
+        booking.setStatus("paid");
+        booking.setRefundProcessTime(LocalDateTime.now());
+        return org.springframework.http.ResponseEntity.ok(bookingRepository.save(booking));
+    }
 }
