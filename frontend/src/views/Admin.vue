@@ -157,11 +157,20 @@
                 <el-tag :type="getStatusType(row.status)">{{ getStatusLabelCN(row.status) }}</el-tag>
               </template>
             </el-table-column>
+            
+            <el-table-column v-if="currentType === 'bookings'" prop="refundReason" label="退款原因" min-width="150" align="center" header-align="center">
+              <template #default="{ row }">
+                <span v-if="row.refundReason" class="text-gray-600 text-xs">{{ row.refundReason }}</span>
+                <span v-else class="text-gray-400">-</span>
+              </template>
+            </el-table-column>
 
-            <el-table-column label="操作" width="220" fixed="right" align="center" header-align="center">
+            <el-table-column label="操作" :width="currentType === 'bookings' ? 280 : 220" fixed="right" align="center" header-align="center">
               <template #default="scope">
                 <div class="flex items-center justify-center gap-2 whitespace-nowrap">
                   <el-button v-if="currentType !== 'bookings'" link type="primary" size="small" @click="openDialog(scope.row)">编辑</el-button>
+                  <el-button v-if="currentType === 'bookings' && scope.row.status === 'refund_pending'" link type="success" size="small" @click="openRefundReview(scope.row, 'approve')">通过退款</el-button>
+                  <el-button v-if="currentType === 'bookings' && scope.row.status === 'refund_pending'" link type="warning" size="small" @click="openRefundReview(scope.row, 'reject')">拒绝退款</el-button>
                   <el-button link type="danger" size="small" @click="handleDelete(scope.row.id, currentType)">删除</el-button>
                   <el-button v-if="currentType === 'users'" link type="warning" size="small" @click="resetPassword(scope.row.id)">重置为123456</el-button>
                 </div>
@@ -265,6 +274,30 @@
       @ok="onModalOk"
       @cancel="onModalCancel"
     />
+    
+    <el-dialog v-model="refundReviewVisible" :title="refundAction === 'approve' ? '通过退款申请' : '拒绝退款申请'" width="500px">
+      <div class="space-y-4">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="订单编号">#{{ 20240000 + (pendingRefundBooking?.id || 0) }}</el-descriptions-item>
+          <el-descriptions-item label="预订项目">{{ pendingRefundBooking?.itemTitle }}</el-descriptions-item>
+          <el-descriptions-item label="申请用户">{{ pendingRefundBooking?.username }}</el-descriptions-item>
+          <el-descriptions-item label="退款金额"><span class="text-orange-500 font-bold">¥ {{ pendingRefundBooking?.price }}</span></el-descriptions-item>
+          <el-descriptions-item label="退款原因">{{ pendingRefundBooking?.refundReason }}</el-descriptions-item>
+        </el-descriptions>
+        <p v-if="refundAction === 'approve'" class="text-sm text-gray-500">
+          确认通过该退款申请后，订单状态将变为「已退款」，该金额将从收入中扣除。
+        </p>
+        <p v-else class="text-sm text-gray-500">
+          确认拒绝该退款申请后，订单状态将恢复为「已支付」。
+        </p>
+      </div>
+      <template #footer>
+        <el-button @click="refundReviewVisible = false">取消</el-button>
+        <el-button :type="refundAction === 'approve' ? 'success' : 'warning'" @click="submitRefundReview">
+          {{ refundAction === 'approve' ? '确认通过' : '确认拒绝' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -331,7 +364,9 @@ const form = ref<any>({})
 const statsData = ref({
   totalUsers: 0,
   todayOrders: 0,
+  todayRevenue: 0,
   totalRevenue: 0,
+  pendingRefunds: 0,
   newAttractions: 0
 })
 
@@ -347,7 +382,9 @@ const menuItems = [
 const statsCards = computed(() => [
   { label: '总用户数', value: statsData.value.totalUsers, icon: User, bgColor: 'bg-blue-100', iconColor: 'text-blue-600' },
   { label: '今日订单', value: statsData.value.todayOrders, icon: List, bgColor: 'bg-green-100', iconColor: 'text-green-600' },
-  { label: '总收入', value: `${statsData.value.totalRevenue}`, icon: TrendCharts, bgColor: 'bg-orange-100', iconColor: 'text-orange-600' },
+  { label: '今日收入', value: `¥${statsData.value.todayRevenue}`, icon: TrendCharts, bgColor: 'bg-emerald-100', iconColor: 'text-emerald-600' },
+  { label: '待退款申请', value: statsData.value.pendingRefunds, icon: Bell, bgColor: 'bg-amber-100', iconColor: 'text-amber-600' },
+  { label: '总收入', value: `¥${statsData.value.totalRevenue}`, icon: TrendCharts, bgColor: 'bg-orange-100', iconColor: 'text-orange-600' },
   { label: '景点数量', value: statsData.value.newAttractions, icon: Location, bgColor: 'bg-purple-100', iconColor: 'text-purple-600' }
 ])
 
@@ -365,6 +402,10 @@ const modalType = ref<'success'|'error'|'warning'|'info'>('info')
 const modalShowCancel = ref(false)
 const pendingDelete = ref<{ id: number, endpoint: string } | null>(null)
 const pendingReset = ref<number | null>(null)
+
+const refundReviewVisible = ref(false)
+const pendingRefundBooking = ref<any>(null)
+const refundAction = ref<'approve' | 'reject' | null>(null)
 
 const filteredList = computed(() => {
   if (!searchQuery.value) return listData.value
@@ -404,12 +445,12 @@ const getAnnouncementLabelCN = (t: string) => {
 }
 
 const getStatusType = (s: string) => {
-  const map: any = { paid: 'success', confirmed: 'warning', pending: 'warning', cancelled: 'danger' }
+  const map: any = { paid: 'success', confirmed: 'warning', pending: 'warning', cancelled: 'danger', refund_pending: 'warning', refunded: 'info' }
   return map[s] || 'info'
 }
 const getStatusLabelCN = (s: string) => {
   const key = (s || '').toLowerCase()
-  const map: any = { paid: '已支付', confirmed: '已确认', pending: '待支付', cancelled: '已取消' }
+  const map: any = { paid: '已支付', confirmed: '已确认', pending: '待支付', cancelled: '已取消', refund_pending: '退款审核中', refunded: '已退款' }
   return map[key] || s
 }
 
@@ -470,7 +511,9 @@ const fetchList = async (type: string) => {
         price: b.price,
         checkInDate: b.checkInDate,
         checkOutDate: b.checkOutDate,
-        status: b.status
+        status: b.status,
+        refundReason: b.refundReason,
+        refundRequestTime: b.refundRequestTime
       }))
     }
     listData.value = data
@@ -678,6 +721,35 @@ const resetPassword = (id: number) => {
   pendingReset.value = id
   modalVisible.value = true
 }
+
+const openRefundReview = (booking: any, action: 'approve' | 'reject') => {
+  pendingRefundBooking.value = booking
+  refundAction.value = action
+  refundReviewVisible.value = true
+}
+
+const submitRefundReview = async () => {
+  if (!pendingRefundBooking.value || !refundAction.value) return
+  
+  try {
+    const endpoint = refundAction.value === 'approve' ? 'approve-refund' : 'reject-refund'
+    await request.post(`/bookings/${pendingRefundBooking.value.id}/${endpoint}`, {})
+    refundReviewVisible.value = false
+    modalTitle.value = '操作成功'
+    modalMessage.value = refundAction.value === 'approve' ? '退款已通过，订单状态已更新为已退款' : '退款已拒绝，订单状态恢复为已支付'
+    modalType.value = 'success'
+    modalShowCancel.value = false
+    modalVisible.value = true
+    fetchList('bookings')
+    fetchStats()
+  } catch (error: any) {
+    modalTitle.value = '操作失败'
+    modalMessage.value = getErrorMsg(error)
+    modalType.value = 'error'
+    modalShowCancel.value = false
+    modalVisible.value = true
+  }
+}
 // Charts & Stats
 const fetchStats = async () => {
   try {
@@ -686,7 +758,9 @@ const fetchStats = async () => {
       statsData.value = {
         totalUsers: res.totalUsers || 0,
         todayOrders: res.todayOrders || 0,
+        todayRevenue: res.todayRevenue || 0,
         totalRevenue: res.totalRevenue || 0,
+        pendingRefunds: res.pendingRefunds || 0,
         newAttractions: res.newAttractions || 0
       }
     }

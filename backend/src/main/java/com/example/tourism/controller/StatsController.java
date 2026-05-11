@@ -50,9 +50,19 @@ public class StatsController {
         List<Booking> todayBookings = bookingRepository.findByBookingTimeAfter(startOfDay);
         summary.put("todayOrders", todayBookings.size());
 
-        // Total Revenue (Paid only)
+        // Today's Revenue = Paid today - Refunded today (by process time)
+        Double paidToday = bookingRepository.sumPaidPriceByPaidTimeAfter(startOfDay);
+        Double refundedToday = bookingRepository.sumRefundedPriceByRefundProcessTimeAfter(startOfDay);
+        Double todayRevenue = (paidToday != null ? paidToday : 0.0) - (refundedToday != null ? refundedToday : 0.0);
+        summary.put("todayRevenue", todayRevenue > 0 ? todayRevenue : 0.0);
+
+        // Total Revenue (Paid only, not refunded)
         Double totalRevenue = bookingRepository.sumPriceByStatus("paid");
         summary.put("totalRevenue", totalRevenue != null ? totalRevenue : 0.0);
+
+        // Pending Refunds
+        List<Booking> pendingRefunds = bookingRepository.findByStatus("refund_pending");
+        summary.put("pendingRefunds", pendingRefunds.size());
 
         // New Attractions
         long totalAttractions = attractionRepository.count();

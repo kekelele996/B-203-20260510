@@ -23,9 +23,13 @@ public class Booking {
     private String itemType; // "hotel" or "attraction"
     private String itemName;
     private Double price;
-    private String status; // "confirmed", "paid", "cancelled"
+    private String status; // "confirmed", "paid", "cancelled", "refund_pending", "refunded"
     private LocalDateTime bookingTime;
     private LocalDateTime paidTime;
     private LocalDate checkInDate;
     private LocalDate checkOutDate;
+    
+    private String refundReason;
+    private LocalDateTime refundRequestTime;
+    private LocalDateTime refundProcessTime;
 }
