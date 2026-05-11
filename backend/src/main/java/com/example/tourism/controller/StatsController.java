@@ -41,24 +41,25 @@ public class StatsController {
     public Map<String, Object> getSummary() {
         Map<String, Object> summary = new HashMap<>();
 
-        // Total Users
         long totalUsers = userRepository.count();
         summary.put("totalUsers", totalUsers);
 
-        // Today's Orders
         LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
+        LocalDateTime startOfNextDay = startOfDay.plusDays(1);
         List<Booking> todayBookings = bookingRepository.findByBookingTimeAfter(startOfDay);
         summary.put("todayOrders", todayBookings.size());
 
-        // Total Revenue (Paid only)
-        Double totalRevenue = bookingRepository.sumPriceByStatus("paid");
+        Double totalRevenue = bookingRepository.sumEffectiveRevenue();
         summary.put("totalRevenue", totalRevenue != null ? totalRevenue : 0.0);
 
-        // New Attractions
+        Double todayPaid = bookingRepository.sumPaidPriceBetween(startOfDay, startOfNextDay);
+        Double todayRefunded = bookingRepository.sumRefundedPriceBetween(startOfDay, startOfNextDay);
+        double todayRevenue = (todayPaid != null ? todayPaid : 0.0) - (todayRefunded != null ? todayRefunded : 0.0);
+        summary.put("todayRevenue", todayRevenue);
+
         long totalAttractions = attractionRepository.count();
         summary.put("newAttractions", totalAttractions);
 
-        // Total Hotels
         long totalHotels = hotelRepository.count();
         summary.put("totalHotels", totalHotels);
 
